@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { API_URL, TOKEN_COOKIE, USER_COOKIE } from "@/lib/session";
+import { apiUrl, clientIp, TOKEN_COOKIE, USER_COOKIE, apiUnavailable } from "@/lib/session";
 
 type Context = { params: Promise<{ path: string[] }> };
 
@@ -15,12 +15,13 @@ async function forward(request: NextRequest, { params }: Context) {
   if (!token) return NextResponse.json({ title: "Unauthorized" }, { status: 401 });
 
   const { path } = await params;
-  const url = `${API_URL}/api/${path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`;
+  const url = apiUrl(`/api/${path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`);
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
-    "X-Forwarded-For": request.headers.get("x-forwarded-for") ?? "",
+    "X-Forwarded-For": clientIp(request.headers),
+    "X-Client-IP": clientIp(request.headers),
   };
   const idempotencyKey = request.headers.get("idempotency-key");
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
@@ -30,7 +31,8 @@ async function forward(request: NextRequest, { params }: Context) {
     headers,
     body: request.method === "GET" ? undefined : await request.text(),
     cache: "no-store",
-  });
+  }).catch(() => null);
+  if (!upstream) return apiUnavailable();
 
   const body = await upstream.text();
   const response = new NextResponse(body || null, {

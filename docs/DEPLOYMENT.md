@@ -3,6 +3,35 @@
 Two deployables: the **.NET API** (container or any host with the .NET 10 runtime) and the **Next.js app**
 (Vercel or any Node host), plus a managed **PostgreSQL** (Neon, Azure Database for PostgreSQL, AWS RDS, …).
 
+## Current deployment: Vercel (Services)
+
+The live demo runs as **one Vercel project with two Services** (`vercel.json` at the repo root):
+
+| Service | Root | How it runs | Public? |
+|---|---|---|---|
+| `frontend` | `frontend/` | Next.js, built by Vercel | Yes (catch-all rewrite) |
+| `backend` | `backend/` | Container image from `backend/Dockerfile.vercel` (.NET 10, non-root, port `$PORT`) | **No**, only reachable through a private binding |
+
+- The frontend reaches the API through a **service binding** that injects `API_URL` at runtime. The API has no public
+  route, so `/swagger` and `/health` are not exposed on the internet.
+- The database is **Neon Postgres** from the Vercel Marketplace. It injects `DATABASE_URL` (pooled), which
+  `ConnectionStringResolver` converts to an Npgsql connection string.
+- Project environment variables: `Jwt__SigningKey` (secret), `ForwardedHeaders__TrustAllProxies=true` (the API is
+  private, so trusting the BFF's `X-Client-IP` header is safe), `PORT=8080`.
+- Pushing to `main` deploys to production automatically (the GitHub repo is connected).
+
+Migrations and the first admin are applied once from a developer machine, using the **unpooled** connection:
+
+```bash
+dotnet publish backend/src/DigitalBanking.Api -c Release -o out
+cd out
+export ASPNETCORE_ENVIRONMENT=Production
+export DATABASE_URL="<DATABASE_URL_UNPOOLED>"
+export Seed__AdminEmail=admin@example.com
+export Seed__AdminPassword="<strong password>"
+dotnet DigitalBanking.Api.dll --migrate-and-seed
+```
+
 ## API configuration (environment variables)
 
 ASP.NET Core maps `__` (double underscore) in env var names to `:` in configuration keys.

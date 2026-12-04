@@ -17,9 +17,9 @@ using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var connectionString = builder.Configuration.GetConnectionString("Default");
+var connectionString = ConnectionStringResolver.Resolve(builder.Configuration);
 if (string.IsNullOrWhiteSpace(connectionString))
-    throw new InvalidOperationException("Connection string 'Default' is not configured.");
+    throw new InvalidOperationException("Set ConnectionStrings:Default or DATABASE_URL.");
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 
@@ -115,9 +115,23 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    if (builder.Configuration.GetValue<bool>("ForwardedHeaders:TrustAllProxies"))
+    {
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+        options.ForwardedForHeaderName = "X-Client-IP";
+    }
+});
 
 var app = builder.Build();
+
+if (args.Contains("--migrate-and-seed"))
+{
+    await DbSeeder.MigrateAndSeedAsync(app.Services);
+    return;
+}
 
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
@@ -132,7 +146,6 @@ if (app.Environment.IsDevelopment())
 else
 {
     app.UseHsts();
-    app.UseHttpsRedirection();
 }
 
 app.UseCors(FrontendCorsPolicy);

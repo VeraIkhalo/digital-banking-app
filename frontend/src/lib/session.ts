@@ -1,8 +1,10 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 import type { User } from "./types";
 
-export const API_URL = process.env.API_URL ?? "http://localhost:5080";
+export const apiUrl = (path: string) =>
+  `${(process.env.API_URL ?? "http://localhost:5080").replace(/\/+$/, "")}${path}`;
 
 export const TOKEN_COOKIE = "db_token";
 export const USER_COOKIE = "db_user";
@@ -30,3 +32,14 @@ export async function getSessionUser(): Promise<User | null> {
 export async function getToken(): Promise<string | undefined> {
   return (await cookies()).get(TOKEN_COOKIE)?.value;
 }
+
+export const API_UNAVAILABLE_MESSAGE = "The banking service is unavailable. Please try again shortly.";
+
+export const apiUnavailable = () =>
+  NextResponse.json(
+    { title: "Service unavailable", status: 503, detail: API_UNAVAILABLE_MESSAGE },
+    { status: 503 },
+  );
+
+export const clientIp = (headers: Headers) =>
+  headers.get("x-real-ip") ?? headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";

@@ -4,6 +4,9 @@ A small but realistic banking system: an **ASP.NET Core (.NET 10) Web API** with
 Customers open accounts, deposit, withdraw and transfer money. Admins freeze accounts, review flagged
 transfers and read the audit trail.
 
+**Live demo:** <https://digital-banking-app-roan.vercel.app>. Register a customer account to try it. The API runs as a
+container that scales to zero, so the first request after a quiet period can take a few seconds.
+
 The focus is on correctness of money movement: **atomic transfers, a double-entry ledger, idempotency,
 optimistic concurrency, limits and flagging**, all covered by automated tests against a real PostgreSQL database.
 

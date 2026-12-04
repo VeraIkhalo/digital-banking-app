@@ -1,18 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { API_URL, TOKEN_COOKIE, USER_COOKIE, cookieOptions } from "@/lib/session";
+import { apiUrl, clientIp, TOKEN_COOKIE, USER_COOKIE, apiUnavailable, cookieOptions } from "@/lib/session";
 import type { AuthResponse } from "@/lib/types";
 
 export async function POST(request: NextRequest) {
   const isRegister = request.nextUrl.searchParams.has("register");
-  const res = await fetch(`${API_URL}/api/auth/${isRegister ? "register" : "login"}`, {
+  const res = await fetch(apiUrl(`/api/auth/${isRegister ? "register" : "login"}`), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-Forwarded-For": request.headers.get("x-forwarded-for") ?? "",
+      "X-Forwarded-For": clientIp(request.headers),
+      "X-Client-IP": clientIp(request.headers),
     },
     body: await request.text(),
     cache: "no-store",
-  });
+  }).catch(() => null);
+  if (!res) return apiUnavailable();
 
   const body = await res.json().catch(() => null);
   if (!res.ok) return NextResponse.json(body, { status: res.status });

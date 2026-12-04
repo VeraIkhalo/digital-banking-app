@@ -1,0 +1,15 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY src/DigitalBanking.Api/DigitalBanking.Api.csproj src/DigitalBanking.Api/
+RUN dotnet restore src/DigitalBanking.Api/DigitalBanking.Api.csproj
+COPY src/DigitalBanking.Api/ src/DigitalBanking.Api/
+RUN dotnet publish src/DigitalBanking.Api/DigitalBanking.Api.csproj -c Release -o /app --no-restore -p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /app .
+ENV ASPNETCORE_ENVIRONMENT=Production \
+    DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false
+USER $APP_UID
+EXPOSE 8080
+ENTRYPOINT ["sh", "-c", "exec dotnet DigitalBanking.Api.dll --urls http://0.0.0.0:${PORT:-8080}"]

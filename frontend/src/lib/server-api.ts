@@ -1,15 +1,17 @@
 import "server-only";
 import { notFound, redirect } from "next/navigation";
-import { API_URL, getToken } from "./session";
+import { API_UNAVAILABLE_MESSAGE, apiUrl, getToken } from "./session";
 import type { ProblemDetails } from "./types";
 
 export async function serverApi<T>(path: string): Promise<T> {
   const token = await getToken();
   if (!token) redirect("/login");
 
-  const res = await fetch(`${API_URL}${path}`, {
+  const res = await fetch(apiUrl(path), {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
+  }).catch(() => {
+    throw new Error(API_UNAVAILABLE_MESSAGE);
   });
 
   if (res.status === 401) redirect("/login?expired=1");
