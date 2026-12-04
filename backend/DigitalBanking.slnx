@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DigitalBanking.Api/DigitalBanking.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DigitalBanking.Tests/DigitalBanking.Tests.csproj" />
+  </Folder>
+</Solution>
