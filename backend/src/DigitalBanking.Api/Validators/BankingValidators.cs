@@ -3,7 +3,6 @@ using FluentValidation;
 
 namespace DigitalBanking.Api.Validators;
 
-/// <summary>Reusable rule: a positive money amount with at most 2 decimal places.</summary>
 public static class MoneyRules
 {
     public static IRuleBuilderOptions<T, decimal> ValidMoneyAmount<T>(this IRuleBuilder<T, decimal> rule) =>

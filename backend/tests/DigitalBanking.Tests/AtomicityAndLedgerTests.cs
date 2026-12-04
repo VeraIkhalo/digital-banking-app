@@ -7,7 +7,6 @@ using Npgsql;
 
 namespace DigitalBanking.Tests;
 
-/// <summary>Business rules 1 (atomicity), 2 (double entry) and 6 (audit), plus the append-only ledger.</summary>
 [Collection(DatabaseCollection.Name)]
 public class AtomicityAndLedgerTests(PostgresFixture fixture) : LedgerTestBase(fixture)
 {
@@ -31,7 +30,7 @@ public class AtomicityAndLedgerTests(PostgresFixture fixture) : LedgerTestBase(f
         var credit = Assert.Single(entries, e => e.EntryType == LedgerEntryType.Credit);
         Assert.Equal(from.Id, debit.AccountId);
         Assert.Equal(to.Id, credit.AccountId);
-        Assert.Equal(0m, credit.Amount - debit.Amount);          // debits and credits sum to zero
+        Assert.Equal(0m, credit.Amount - debit.Amount);
         Assert.Equal(749.50m, debit.BalanceAfter);
         Assert.Equal(250.50m, credit.BalanceAfter);
 
@@ -64,7 +63,6 @@ public class AtomicityAndLedgerTests(PostgresFixture fixture) : LedgerTestBase(f
     [Fact]
     public async Task Whole_ledger_balances_to_zero_and_matches_account_balances()
     {
-        // Run after a few movements so there's something to check.
         var owner = await CreateCustomerAsync();
         var from = await CreateAccountAsync(owner, 5_000m);
         var to = await CreateAccountAsync(await CreateCustomerAsync());
@@ -75,11 +73,9 @@ public class AtomicityAndLedgerTests(PostgresFixture fixture) : LedgerTestBase(f
 
         await using var check = Fixture.CreateContext();
 
-        // Invariant 1: across ALL entries, credits minus debits is zero (double entry).
         var net = await check.LedgerEntries.SumAsync(e => e.EntryType == LedgerEntryType.Credit ? e.Amount : -e.Amount);
         Assert.Equal(0m, net);
 
-        // Invariant 2: every account's stored balance equals the sum of its own ledger entries.
         var mismatches = await check.Accounts
             .Select(a => new
             {
@@ -91,7 +87,6 @@ public class AtomicityAndLedgerTests(PostgresFixture fixture) : LedgerTestBase(f
             .CountAsync();
         Assert.Equal(0, mismatches);
 
-        // Invariant 3: all balances (including the cash account) sum to zero.
         Assert.Equal(0m, await check.Accounts.SumAsync(a => a.Balance));
     }
 
@@ -119,7 +114,6 @@ public class AtomicityAndLedgerTests(PostgresFixture fixture) : LedgerTestBase(f
         var account = await CreateAccountAsync(owner);
         var cashBefore = (await GetAccountAsync(SystemAccounts.CashAccountId)).Balance;
 
-        // The cash account is updated with raw SQL BEFORE SaveChanges; it must still roll back.
         var (ledger, db) = CreateLedger(new FailOnSaveInterceptor());
         await using var _ = db;
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -138,11 +132,9 @@ public class AtomicityAndLedgerTests(PostgresFixture fixture) : LedgerTestBase(f
         await using var db = Fixture.CreateContext();
         var entry = await db.LedgerEntries.FirstAsync();
 
-        // Layer 1: the application guard in AppDbContext.SaveChanges.
         entry.Amount = 1_000_000m;
         await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
 
-        // Layer 2: the PostgreSQL trigger, which even raw SQL can't bypass.
         var ex = await Assert.ThrowsAsync<PostgresException>(() =>
             db.Database.ExecuteSqlRawAsync("""UPDATE "LedgerEntries" SET "Amount" = 1 WHERE "Id" = {0}""", entry.Id));
         Assert.Contains("append-only", ex.MessageText);

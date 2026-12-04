@@ -20,7 +20,7 @@ export function OpenAccountForm() {
     try {
       const { data } = await api<Account>("/accounts", { method: "POST", body: { type } });
       setMessage({ kind: "success", text: `${data.type} account ${data.accountNumber} opened.` });
-      router.refresh(); // re-runs the Server Component so the new account appears
+      router.refresh();
     } catch (err) {
       setMessage({ kind: "error", text: err instanceof ApiError ? err.message : "Something went wrong." });
     } finally {
@@ -46,13 +46,10 @@ export function CashForm({ accounts }: { accounts: Account[] }) {
   const router = useRouter();
   const [message, setMessage] = useState<{ kind: "error" | "success"; text: string } | null>(null);
   const [pending, setPending] = useState(false);
-  // One key per intended operation: a double-click or retry re-sends the SAME key, so the
-  // API processes it once. A new key is generated after success or when the inputs change.
   const idempotencyKey = useRef<string | null>(null);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    // Two submit buttons share one form; the one that was clicked is the "submitter".
     const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const action = submitter?.value === "withdraw" ? "withdraw" : "deposit";
     const form = new FormData(e.currentTarget);

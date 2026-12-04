@@ -1,6 +1,3 @@
-// Mirrors the backend DTOs (backend/src/DigitalBanking.Api/DTOs).
-// Money arrives as a JSON number; the API rounds to 2 decimals, and we only display it.
-
 export type Role = "Customer" | "Admin";
 export type AccountType = "Savings" | "Current";
 export type AccountStatus = "Active" | "Frozen";
@@ -104,7 +101,6 @@ export interface AuditLog {
   createdAt: string;
 }
 
-/** RFC 7807 error body returned by the API for every failure. */
 export interface ProblemDetails {
   title?: string;
   detail?: string;

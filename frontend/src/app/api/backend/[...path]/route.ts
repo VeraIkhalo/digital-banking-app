@@ -3,13 +3,7 @@ import { API_URL, TOKEN_COOKIE, USER_COOKIE } from "@/lib/session";
 
 type Context = { params: Promise<{ path: string[] }> };
 
-/**
- * BFF proxy: /api/backend/<path> -> {API_URL}/api/<path>
- * Adds "Authorization: Bearer <jwt>" from the httpOnly cookie and forwards the Idempotency-Key.
- */
 async function forward(request: NextRequest, { params }: Context) {
-  // CSRF defense for state-changing calls: the request must come from our own origin.
-  // (SameSite=strict cookies are the first layer; this is the second.)
   if (request.method !== "GET") {
     const origin = request.headers.get("origin");
     if (origin && origin !== request.nextUrl.origin) {

@@ -11,7 +11,6 @@ namespace DigitalBanking.Api.Controllers;
 [Produces("application/json")]
 public class AuthController(IAuthService authService) : ControllerBase
 {
-    /// <summary>Create a Customer account and return an access token.</summary>
     [HttpPost("register")]
     [AllowAnonymous]
     [ProducesResponseType<AuthResponse>(StatusCodes.Status201Created)]
@@ -23,7 +22,6 @@ public class AuthController(IAuthService authService) : ControllerBase
         return CreatedAtAction(nameof(Me), null, response);
     }
 
-    /// <summary>Exchange email + password for a JWT access token.</summary>
     [HttpPost("login")]
     [AllowAnonymous]
     [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
@@ -32,7 +30,6 @@ public class AuthController(IAuthService authService) : ControllerBase
     public async Task<ActionResult<AuthResponse>> Login(LoginRequest request, CancellationToken ct)
         => Ok(await authService.LoginAsync(request, ct));
 
-    /// <summary>Return the user identified by the bearer token.</summary>
     [HttpGet("me")]
     [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

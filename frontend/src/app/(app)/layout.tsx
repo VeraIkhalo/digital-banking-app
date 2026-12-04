@@ -4,11 +4,6 @@ import { LogoutButton } from "@/components/LogoutButton";
 import { getSessionUser } from "@/lib/session";
 import { redirect } from "next/navigation";
 
-/**
- * Shell for every signed-in page. (app) is a route group: it adds a layout without a URL segment.
- * The shell itself is static (prerendered, instant); only the parts that read the session cookie
- * stream in behind <Suspense>. This is how Cache Components wants request data handled.
- */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen">

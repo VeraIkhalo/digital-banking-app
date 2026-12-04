@@ -37,7 +37,6 @@ public class JwtTokenService(IOptions<JwtSettings> options, TimeProvider timePro
                 new Claim(AppClaims.Email, user.Email),
                 new Claim(AppClaims.Name, user.FullName),
                 new Claim(AppClaims.Role, user.Role.ToString()),
-                // Unique token id: useful later for revocation / audit correlation.
                 new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
             ])
         };

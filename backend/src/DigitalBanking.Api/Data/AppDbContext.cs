@@ -13,13 +13,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        // Picks up every IEntityTypeConfiguration<T> class in this assembly (see Data/Configurations).
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
     }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
-        // Global convention: every decimal is numeric(18,2). Money must never be float/double.
         configurationBuilder.Properties<decimal>().HavePrecision(18, 2);
     }
 
@@ -35,11 +33,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
-    /// <summary>
-    /// Application-level enforcement of "ledger entries and audit logs are append-only".
-    /// The migration also installs a PostgreSQL trigger that blocks UPDATE/DELETE,
-    /// so even raw SQL can't rewrite history.
-    /// </summary>
     private void GuardAppendOnly()
     {
         var violation = ChangeTracker.Entries()

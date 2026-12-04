@@ -8,7 +8,6 @@ export class ApiError extends Error {
     super(ApiError.messageFrom(status, problem));
   }
 
-  /** Turns ProblemDetails (including per-field validation errors) into one readable message. */
   static messageFrom(status: number, problem: ProblemDetails | null): string {
     if (problem?.errors) {
       const messages = Object.values(problem.errors).flat();
@@ -24,10 +23,6 @@ interface Options {
   idempotencyKey?: string;
 }
 
-/**
- * Browser-side call. Goes to our own Next.js route handler (/api/backend/...), which adds the
- * JWT from the httpOnly cookie and forwards to the .NET API.
- */
 export async function api<T>(path: string, { method = "GET", body, idempotencyKey }: Options = {}) {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
@@ -39,9 +34,7 @@ export async function api<T>(path: string, { method = "GET", body, idempotencyKe
   });
 
   if (res.status === 401) {
-    // Deliberately a full page load (not router.push): it drops all client state of the expired session.
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign("/login?expired=1");
+    window.location.assign(new URL("/login?expired=1", window.location.origin));
     throw new ApiError(401, null);
   }
 

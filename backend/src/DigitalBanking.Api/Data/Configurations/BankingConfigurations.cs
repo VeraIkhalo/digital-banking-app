@@ -11,8 +11,6 @@ public class AccountConfiguration : IEntityTypeConfiguration<Account>
     {
         builder.ToTable("Accounts", t =>
         {
-            // Defense in depth: even if a code bug skipped the service-level checks,
-            // the database itself refuses an invalid account number or an overdraft.
             t.HasCheckConstraint("CK_Accounts_AccountNumber_10Digits", "\"AccountNumber\" ~ '^[0-9]{10}$'");
             t.HasCheckConstraint("CK_Accounts_NoOverdraft", "\"IsSystemAccount\" OR \"Balance\" >= 0");
         });
@@ -25,16 +23,13 @@ public class AccountConfiguration : IEntityTypeConfiguration<Account>
         builder.Property(a => a.Type).HasConversion<string>().HasMaxLength(20);
         builder.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
 
-        // uint + IsRowVersion() => Npgsql maps this property to PostgreSQL's "xmin" system column.
         builder.Property(a => a.RowVersion).IsRowVersion();
 
         builder.HasOne(a => a.User)
             .WithMany()
             .HasForeignKey(a => a.UserId)
-            .OnDelete(DeleteBehavior.Restrict);   // never cascade-delete money
+            .OnDelete(DeleteBehavior.Restrict);
 
-        // The bank's own cash account is reference data: it is inserted by the migration,
-        // so it exists in every environment (dev, test, prod) with a well-known id.
         builder.HasData(new Account
         {
             Id = SystemAccounts.CashAccountId,
@@ -63,8 +58,6 @@ public class TransactionConfiguration : IEntityTypeConfiguration<Transaction>
         builder.Property(t => t.Reference).HasMaxLength(32).IsRequired();
         builder.HasIndex(t => t.Reference).IsUnique();
 
-        // Unique: the database, not application code, is the final guard against double-processing.
-        // PostgreSQL allows many NULLs in a unique index, so requests without a key are fine.
         builder.Property(t => t.IdempotencyKey).HasMaxLength(100);
         builder.HasIndex(t => t.IdempotencyKey).IsUnique();
         builder.Property(t => t.RequestHash).HasMaxLength(64);
@@ -73,7 +66,6 @@ public class TransactionConfiguration : IEntityTypeConfiguration<Transaction>
         builder.Property(t => t.Status).HasConversion<string>().HasMaxLength(20);
         builder.Property(t => t.Narration).HasMaxLength(200);
 
-        // Supports history queries and the daily-limit sum (outgoing transfers per account per day).
         builder.HasIndex(t => new { t.FromAccountId, t.CreatedAt });
         builder.HasIndex(t => new { t.ToAccountId, t.CreatedAt });
         builder.HasIndex(t => t.CreatedAt).HasFilter("\"IsFlagged\" = TRUE").HasDatabaseName("IX_Transactions_Flagged");
@@ -111,7 +103,7 @@ public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         builder.Property(a => a.EntityType).HasMaxLength(50).IsRequired();
         builder.Property(a => a.EntityId).HasMaxLength(64);
         builder.Property(a => a.Details).HasColumnType("jsonb");
-        builder.Property(a => a.IpAddress).HasMaxLength(45); // max IPv6 text length
+        builder.Property(a => a.IpAddress).HasMaxLength(45);
         builder.HasIndex(a => a.CreatedAt);
         builder.HasIndex(a => new { a.UserId, a.CreatedAt });
         builder.HasIndex(a => a.Action);

@@ -1,4 +1,3 @@
-/** Suspense fallback for every signed-in page while its data streams in from the API. */
 export default function Loading() {
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading">

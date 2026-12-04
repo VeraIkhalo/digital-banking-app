@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DigitalBanking.Api.Controllers;
 
-/// <summary>Back-office endpoints. The policy on the class applies to every action: Admin role only (403 otherwise).</summary>
 [Route("api/admin")]
 [Authorize(Policy = AuthPolicies.AdminOnly)]
 public class AdminController(IAdminService admin) : ApiControllerBase
@@ -21,7 +20,6 @@ public class AdminController(IAdminService admin) : ApiControllerBase
     public async Task<ActionResult<PagedResult<AdminAccountDto>>> GetAccounts([FromQuery] AdminAccountQuery query, CancellationToken ct)
         => Ok(await admin.GetAccountsAsync(query, ct));
 
-    /// <summary>Freeze or unfreeze an account. A reason is required and is written to the audit log.</summary>
     [HttpPatch("accounts/{id:guid}/status")]
     [ProducesResponseType<AdminAccountDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

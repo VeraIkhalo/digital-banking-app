@@ -6,10 +6,6 @@ import type { Account, Paged, StatementEntry } from "@/lib/types";
 
 type Search = { from?: string; to?: string; type?: string; page?: string };
 
-/**
- * Filters live in the URL (?from=&to=&type=&page=): bookmarkable, shareable, and the page
- * stays a Server Component. The filter form is a plain GET form, so no client JS is needed.
- */
 export default async function AccountHistoryPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<Search>;

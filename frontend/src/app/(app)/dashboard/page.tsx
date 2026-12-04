@@ -6,7 +6,6 @@ import { serverApi } from "@/lib/server-api";
 import { getSessionUser } from "@/lib/session";
 import type { Account } from "@/lib/types";
 
-/** Server Component: fetches on the server with the user's token, so no loading spinner. */
 export default async function DashboardPage() {
   const [user, accounts] = await Promise.all([getSessionUser(), serverApi<Account[]>("/api/accounts")]);
   const total = accounts.reduce((sum, a) => sum + a.balance, 0);

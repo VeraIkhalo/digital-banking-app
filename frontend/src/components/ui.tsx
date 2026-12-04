@@ -86,7 +86,6 @@ export function Badge({ tone = "slate", children }: { tone?: "slate" | "green" |
   return <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", styles[tone])}>{children}</span>;
 }
 
-/** Server-rendered pager: plain links that keep the current filters in the URL. */
 export function Pagination({ page, totalPages, hrefFor }: {
   page: number;
   totalPages: number;

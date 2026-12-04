@@ -34,8 +34,6 @@ public class AccountService(AppDbContext db, IAuditService audit, TimeProvider t
         if (count >= MaxAccountsPerUser)
             throw new BusinessRuleException($"You can have at most {MaxAccountsPerUser} accounts.");
 
-        // A random 10-digit number can (rarely) collide with an existing one. The unique index
-        // detects that, and we simply try again with a new number.
         for (var attempt = 1; ; attempt++)
         {
             var account = new Account
@@ -74,15 +72,13 @@ public class AccountService(AppDbContext db, IAuditService audit, TimeProvider t
     public async Task<PagedResult<StatementEntryDto>> GetTransactionsAsync(
         Caller caller, Guid accountId, TransactionHistoryQuery query, CancellationToken ct)
     {
-        await FindAccessibleAccountAsync(caller, accountId, ct); // ownership check first
+        await FindAccessibleAccountAsync(caller, accountId, ct);
 
-        // A statement is the ledger seen from one account: each entry already knows
-        // its direction (Debit/Credit) and the balance right after it.
         var entries = db.LedgerEntries.AsNoTracking().Where(e => e.AccountId == accountId);
 
         if (query.From is { } from)
             entries = entries.Where(e => e.CreatedAt >= from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-        if (query.To is { } to) // inclusive: everything before the start of the next day
+        if (query.To is { } to)
             entries = entries.Where(e => e.CreatedAt < to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
         if (query.Type is { } type)
             entries = entries.Where(e => e.Transaction!.Type == type);
@@ -111,11 +107,6 @@ public class AccountService(AppDbContext db, IAuditService audit, TimeProvider t
         return new PagedResult<StatementEntryDto>(items, query.Page, query.PageSize, total);
     }
 
-    /// <summary>
-    /// Ownership check used by every account route. Customers only see their own accounts;
-    /// for anyone else's we return 404 (not 403) so we don't even confirm the account exists.
-    /// Admins can view any account.
-    /// </summary>
     private async Task<Account> FindAccessibleAccountAsync(Caller caller, Guid accountId, CancellationToken ct)
     {
         var account = await db.Accounts.AsNoTracking().SingleOrDefaultAsync(a => a.Id == accountId, ct);
@@ -124,7 +115,6 @@ public class AccountService(AppDbContext db, IAuditService audit, TimeProvider t
         return account;
     }
 
-    /// <summary>10 digits, first digit 2-9 (1xxxxxxxxx is reserved for system accounts).</summary>
     private static string GenerateAccountNumber() =>
         RandomNumberGenerator.GetInt32(2, 10).ToString()
         + RandomNumberGenerator.GetInt32(0, 1_000_000_000).ToString("D9");
@@ -132,8 +122,6 @@ public class AccountService(AppDbContext db, IAuditService audit, TimeProvider t
 
 public static class AccountMappings
 {
-    // An Expression (not a compiled lambda) so EF can translate it into the SQL SELECT list:
-    // only the needed columns are fetched.
     public static readonly System.Linq.Expressions.Expression<Func<Account, AccountDto>> ToDtoExpression =
         a => new AccountDto(a.Id, a.AccountNumber, a.Type.ToString(), a.Balance, a.Status.ToString(), a.CreatedAt);
 

@@ -6,17 +6,6 @@ using Npgsql;
 
 namespace DigitalBanking.Tests.Infrastructure;
 
-/// <summary>
-/// Creates a brand-new, uniquely named PostgreSQL database for the test run, applies the real
-/// migrations (including the system cash account and append-only triggers), and drops it afterwards.
-///
-/// Why a real database instead of EF's InMemory provider? The rules under test depend on things
-/// only a real database does: transactions and rollback, xmin row versions, unique indexes,
-/// CHECK constraints and triggers. InMemory would make those tests pass for the wrong reasons.
-///
-/// Connection: env var TEST_DB_CONNECTION, else the API's own connection string
-/// (user secrets / appsettings.Development.json). Only the database name is replaced.
-/// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
     public string ConnectionString { get; }
@@ -53,7 +42,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await using var db = CreateContext();
-        await db.Database.MigrateAsync();   // creates the database, then runs the real migrations
+        await db.Database.MigrateAsync();
     }
 
     public async Task DisposeAsync()
@@ -77,6 +66,5 @@ public sealed class PostgresFixture : IAsyncLifetime
 [CollectionDefinition(Name)]
 public class DatabaseCollection : ICollectionFixture<PostgresFixture>
 {
-    // All DB tests share one database and run sequentially (one xUnit collection).
     public const string Name = "Database";
 }

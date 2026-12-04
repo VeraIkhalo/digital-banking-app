@@ -4,7 +4,6 @@ using DigitalBanking.Tests.Infrastructure;
 
 namespace DigitalBanking.Tests;
 
-/// <summary>Business rule 3: a repeated Idempotency-Key returns the original result and never moves money twice.</summary>
 [Collection(DatabaseCollection.Name)]
 public class IdempotencyTests(PostgresFixture fixture) : LedgerTestBase(fixture)
 {
@@ -20,18 +19,17 @@ public class IdempotencyTests(PostgresFixture fixture) : LedgerTestBase(fixture)
         await using var _1 = db1;
         var first = await ledger1.TransferAsync(owner, Transfer(from, to, 400m, "rent"), key, default);
 
-        // A brand-new DbContext, like a retried HTTP request.
         var (ledger2, db2) = CreateLedger();
         await using var _2 = db2;
         var second = await ledger2.TransferAsync(owner, Transfer(from, to, 400m, "rent"), key, default);
 
         Assert.False(first.IsReplay);
         Assert.True(second.IsReplay);
-        Assert.Equal(first.Receipt, second.Receipt);             // records compare by value
+        Assert.Equal(first.Receipt, second.Receipt);
         Assert.Equal(600m, second.Receipt.BalanceAfter);
         Assert.Equal(600m, (await GetAccountAsync(from.Id)).Balance);
         Assert.Equal(400m, (await GetAccountAsync(to.Id)).Balance);
-        Assert.Equal(2, await CountTransactionsAsync(from.Id));  // opening deposit + ONE transfer
+        Assert.Equal(2, await CountTransactionsAsync(from.Id));
     }
 
     [Fact]
@@ -48,7 +46,7 @@ public class IdempotencyTests(PostgresFixture fixture) : LedgerTestBase(fixture)
         await ledger.TransferAsync(owner, Transfer(from, to, 50m), NewKey(), default);
         var replay = await ledger.TransferAsync(owner, Transfer(from, to, 100m), key, default);
 
-        Assert.Equal(900m, replay.Receipt.BalanceAfter);   // the balance as of the ORIGINAL transfer
+        Assert.Equal(900m, replay.Receipt.BalanceAfter);
         Assert.Equal(original.Receipt, replay.Receipt);
         Assert.Equal(850m, (await GetAccountAsync(from.Id)).Balance);
     }
@@ -94,14 +92,13 @@ public class IdempotencyTests(PostgresFixture fixture) : LedgerTestBase(fixture)
         var to = await CreateAccountAsync(await CreateCustomerAsync());
         var key = NewKey();
 
-        // 5 identical requests at the same moment (e.g. a user double-clicking + network retries).
         var tasks = Enumerable.Range(0, 5).Select(async _ =>
         {
             var (ledger, db) = CreateLedger();
             await using (db)
             {
                 try { return await ledger.TransferAsync(owner, Transfer(from, to, 1_000m), key, default); }
-                catch (ConflictException) { return null; } // acceptable: "still processing, retry"
+                catch (ConflictException) { return null; }
             }
         });
         var results = await Task.WhenAll(tasks);

@@ -2,17 +2,15 @@ import "server-only";
 import { cookies } from "next/headers";
 import type { User } from "./types";
 
-/** Base URL of the .NET API. Server-side only: the browser never talks to the API directly. */
 export const API_URL = process.env.API_URL ?? "http://localhost:5080";
 
 export const TOKEN_COOKIE = "db_token";
 export const USER_COOKIE = "db_user";
 
-/** httpOnly: JavaScript in the page can't read it, so an XSS bug can't steal the token. */
 export const cookieOptions = (expiresAt: Date) => ({
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
-  sameSite: "strict" as const, // not sent on cross-site requests: first line of CSRF defense
+  sameSite: "strict" as const,
   path: "/",
   expires: expiresAt,
 });

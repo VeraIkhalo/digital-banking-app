@@ -1,5 +1,3 @@
-# Local development database only. Run from the repo root:
-#   docker compose up -d
 services:
   postgres:
     image: postgres:17-alpine
@@ -8,10 +6,8 @@ services:
     environment:
       POSTGRES_DB: digitalbanking
       POSTGRES_USER: banking
-      # Override by creating a .env file next to this file (POSTGRES_PASSWORD=...)
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-banking_dev_password}
     ports:
-      # Host port 5433 avoids clashing with a locally installed PostgreSQL on 5432
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data

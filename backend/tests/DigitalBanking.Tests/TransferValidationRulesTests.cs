@@ -4,7 +4,6 @@ using DigitalBanking.Tests.Infrastructure;
 
 namespace DigitalBanking.Tests;
 
-/// <summary>Business rule 5: amount > 0, no overdraft, frozen accounts, same account, ownership, daily limit, flagging.</summary>
 [Collection(DatabaseCollection.Name)]
 public class TransferValidationRulesTests(PostgresFixture fixture) : LedgerTestBase(fixture)
 {
@@ -42,7 +41,7 @@ public class TransferValidationRulesTests(PostgresFixture fixture) : LedgerTestB
 
         Assert.Equal("Insufficient funds.", ex.Message);
         Assert.Equal(100m, (await GetAccountAsync(from.Id)).Balance);
-        Assert.Equal(1, await CountTransactionsAsync(from.Id)); // only the opening deposit
+        Assert.Equal(1, await CountTransactionsAsync(from.Id));
     }
 
     [Fact]
@@ -140,7 +139,7 @@ public class TransferValidationRulesTests(PostgresFixture fixture) : LedgerTestB
         await using var _ = db;
 
         await ledger.TransferAsync(owner, Transfer(from, to, 300_000m), NewKey(), default);
-        await ledger.TransferAsync(owner, Transfer(from, to, 200_000m), NewKey(), default); // exactly at the limit
+        await ledger.TransferAsync(owner, Transfer(from, to, 200_000m), NewKey(), default);
 
         var ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             ledger.TransferAsync(owner, Transfer(from, to, 0.01m), NewKey(), default));
@@ -155,13 +154,11 @@ public class TransferValidationRulesTests(PostgresFixture fixture) : LedgerTestB
         var from = await CreateAccountAsync(owner, 900_000m);
         var to = await CreateAccountAsync(await CreateCustomerAsync());
 
-        // 22:30 UTC = 23:30 in Lagos (UTC+1): still "today".
         Clock.SetUtcNow(new DateTimeOffset(2026, 12, 4, 22, 30, 0, TimeSpan.Zero));
         var (ledger, db) = CreateLedger();
         await using var _ = db;
         await ledger.TransferAsync(owner, Transfer(from, to, 500_000m), NewKey(), default);
 
-        // 23:10 UTC = 00:10 in Lagos on Dec 5: a new banking day, even though UTC is still Dec 4.
         Clock.SetUtcNow(new DateTimeOffset(2026, 12, 4, 23, 10, 0, TimeSpan.Zero));
         await ledger.TransferAsync(owner, Transfer(from, to, 100_000m), NewKey(), default);
 
@@ -172,7 +169,7 @@ public class TransferValidationRulesTests(PostgresFixture fixture) : LedgerTestB
     public async Task Deposits_and_incoming_transfers_do_not_count_towards_the_daily_limit()
     {
         var owner = await CreateCustomerAsync();
-        var account = await CreateAccountAsync(owner, 600_000m); // a 600k deposit today
+        var account = await CreateAccountAsync(owner, 600_000m);
         var other = await CreateCustomerAsync();
         var otherAccount = await CreateAccountAsync(other, 400_000m);
         var (ledger, db) = CreateLedger();
@@ -187,7 +184,6 @@ public class TransferValidationRulesTests(PostgresFixture fixture) : LedgerTestB
     [Fact]
     public async Task Flags_single_transfers_strictly_above_one_million()
     {
-        // The default daily limit (500k) makes a >1M transfer impossible, so raise it for this test.
         Options = new() { DailyTransferLimit = 10_000_000m, FlagThreshold = 1_000_000m };
 
         var owner = await CreateCustomerAsync();

@@ -1,10 +1,5 @@
 namespace DigitalBanking.Api.Common.Exceptions;
 
-/// <summary>
-/// Base type for expected, business-level failures. The global exception handler turns
-/// these into ProblemDetails responses with the given status code. Anything that is NOT an
-/// AppException is treated as an unexpected bug and returned as a generic 500.
-/// </summary>
 public abstract class AppException(string message, int statusCode, string title) : Exception(message)
 {
     public int StatusCode { get; } = statusCode;
@@ -26,6 +21,5 @@ public class NotFoundException(string message)
 public class ConflictException(string message)
     : AppException(message, StatusCodes.Status409Conflict, "Conflict");
 
-/// <summary>A valid request that breaks a business rule (e.g. insufficient funds).</summary>
 public class BusinessRuleException(string message)
     : AppException(message, StatusCodes.Status422UnprocessableEntity, "Business rule violation");

@@ -2,21 +2,16 @@ using DigitalBanking.Api.Entities;
 
 namespace DigitalBanking.Api.DTOs;
 
-// ----- Common -----------------------------------------------------------------
-
 public record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount)
 {
     public int TotalPages => PageSize == 0 ? 0 : (int)Math.Ceiling(TotalCount / (double)PageSize);
 }
 
-/// <summary>Bound from the query string: ?page=1&amp;pageSize=20</summary>
 public class PagingQuery
 {
     public int Page { get; init; } = 1;
     public int PageSize { get; init; } = 20;
 }
-
-// ----- Accounts ---------------------------------------------------------------
 
 public record OpenAccountRequest(AccountType Type);
 
@@ -28,9 +23,6 @@ public record AccountDto(
     string Status,
     DateTime CreatedAt);
 
-// ----- Money movement -----------------------------------------------------------
-
-/// <summary>Body for deposit and withdrawal.</summary>
 public record AmountRequest(decimal Amount, string? Narration);
 
 public record TransferRequest(Guid FromAccountId, string ToAccountNumber, decimal Amount, string? Narration);
@@ -47,16 +39,8 @@ public record TransactionDto(
     bool IsFlagged,
     DateTime CreatedAt);
 
-/// <summary>
-/// What a deposit/withdrawal/transfer returns. BalanceAfter is the customer's account balance
-/// right after the movement (taken from the ledger, so an idempotent replay returns the exact
-/// same numbers as the original response).
-/// </summary>
 public record TransactionReceiptDto(TransactionDto Transaction, Guid AccountId, decimal BalanceAfter);
 
-// ----- History ------------------------------------------------------------------
-
-/// <summary>?from=2026-12-01&amp;to=2026-12-31&amp;type=Transfer&amp;page=1&amp;pageSize=20 (dates are UTC days, inclusive).</summary>
 public class TransactionHistoryQuery : PagingQuery
 {
     public DateOnly? From { get; init; }
@@ -64,7 +48,6 @@ public class TransactionHistoryQuery : PagingQuery
     public TransactionType? Type { get; init; }
 }
 
-/// <summary>One line of an account statement (one ledger entry seen from this account).</summary>
 public record StatementEntryDto(
     Guid TransactionId,
     string Reference,
@@ -76,8 +59,6 @@ public record StatementEntryDto(
     string? Narration,
     bool IsFlagged,
     DateTime CreatedAt);
-
-// ----- Admin ----------------------------------------------------------------------
 
 public record AdminUserDto(Guid Id, string FullName, string Email, string Role, int AccountCount, DateTime CreatedAt);
 
@@ -96,7 +77,6 @@ public record AdminAccountDto(
 public class AdminAccountQuery : PagingQuery
 {
     public AccountStatus? Status { get; init; }
-    /// <summary>Matches account number, owner name or owner email.</summary>
     public string? Search { get; init; }
 }
 

@@ -3,7 +3,6 @@ using DigitalBanking.Api.Validators;
 
 namespace DigitalBanking.Tests;
 
-/// <summary>Pure unit tests (no database): input validation that runs before any service code.</summary>
 public class ValidatorTests
 {
     private readonly TransferRequestValidator _validator = new();

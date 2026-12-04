@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace DigitalBanking.Api.Data.Migrations
 {
-    /// <inheritdoc />
     public partial class InitialSchema : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -214,8 +212,6 @@ namespace DigitalBanking.Api.Data.Migrations
                 column: "Email",
                 unique: true);
 
-            // Append-only enforcement at the database level: even raw SQL or a bug in another
-            // service cannot rewrite financial history. Corrections are made with new, reversing entries.
             migrationBuilder.Sql("""
                 CREATE OR REPLACE FUNCTION prevent_update_delete() RETURNS trigger AS $$
                 BEGIN
@@ -234,7 +230,6 @@ namespace DigitalBanking.Api.Data.Migrations
                 """);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("""

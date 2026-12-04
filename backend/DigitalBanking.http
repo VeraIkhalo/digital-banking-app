@@ -1,6 +1,3 @@
-# Manual API walkthrough. Open in VS Code (REST Client extension), Rider or Visual Studio.
-# Run the requests top to bottom; tokens and ids are captured from earlier responses.
-
 @api = http://localhost:5080/api
 
 ### Register a customer

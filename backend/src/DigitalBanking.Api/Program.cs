@@ -17,18 +17,12 @@ using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// ---------------------------------------------------------------------------
-// 1. Services (the DI container). Nothing runs yet; we only describe how to build things.
-// ---------------------------------------------------------------------------
-
-// Database: one AppDbContext per HTTP request (scoped lifetime).
 var connectionString = builder.Configuration.GetConnectionString("Default");
 if (string.IsNullOrWhiteSpace(connectionString))
     throw new InvalidOperationException("Connection string 'Default' is not configured.");
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 
-// Strongly-typed settings, validated at startup so a missing secret fails fast.
 builder.Services.AddOptions<JwtSettings>()
     .Bind(builder.Configuration.GetSection(JwtSettings.SectionName))
     .ValidateDataAnnotations()
@@ -43,25 +37,21 @@ builder.Services.AddOptions<BankingOptions>()
 var jwt = builder.Configuration.GetSection(JwtSettings.SectionName).Get<JwtSettings>()
           ?? throw new InvalidOperationException("Jwt settings missing.");
 
-// Application services.
-builder.Services.AddSingleton(TimeProvider.System);   // inject the clock -> deterministic tests later
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddSingleton<ITokenService, JwtTokenService>();
-builder.Services.AddHttpContextAccessor();            // lets AuditService read the caller's IP
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuditService, AuditService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<ILedgerService, LedgerService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 
-// Validation: register every AbstractValidator<T> in this assembly, run them via a global filter.
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 builder.Services
     .AddControllers(options => options.Filters.Add<FluentValidationFilter>())
-    // Enums travel as strings in JSON ("Savings", not 0): self-describing and safe to reorder.
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-// Errors: consistent RFC 7807 ProblemDetails for everything (exceptions, 401/403/404, validation).
 builder.Services.AddProblemDetails(options =>
 {
     options.CustomizeProblemDetails = ctx =>
@@ -72,12 +62,11 @@ builder.Services.AddProblemDetails(options =>
 });
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
-// Authentication: validate incoming "Authorization: Bearer <jwt>" headers.
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        options.MapInboundClaims = false; // keep "sub"/"role" as-is (no legacy SOAP-style claim URIs)
+        options.MapInboundClaims = false;
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -87,29 +76,26 @@ builder.Services
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SigningKey)),
             ValidateLifetime = true,
-            ClockSkew = TimeSpan.FromSeconds(30),  // default is 5 minutes: too generous for a bank
+            ClockSkew = TimeSpan.FromSeconds(30),
             NameClaimType = AppClaims.Name,
-            RoleClaimType = AppClaims.Role         // makes [Authorize(Roles = "Admin")] read our "role" claim
+            RoleClaimType = AppClaims.Role
         };
     });
 
-// Authorization: deny by default. Every endpoint needs a valid JWT unless marked [AllowAnonymous].
 builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
         .Build())
     .AddPolicy(AuthPolicies.AdminOnly, p => p.RequireRole(nameof(UserRole.Admin)));
 
-// CORS: only the Next.js app may call us from a browser.
 const string FrontendCorsPolicy = "Frontend";
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options => options.AddPolicy(FrontendCorsPolicy, policy => policy
     .WithOrigins(allowedOrigins)
-    .AllowAnyHeader()          // includes Authorization and Idempotency-Key
+    .AllowAnyHeader()
     .AllowAnyMethod()
     .WithExposedHeaders("Idempotent-Replayed")));
 
-// Swagger / OpenAPI with an "Authorize" button that accepts a JWT.
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -128,21 +114,14 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
-// The Next.js server calls this API on the user's behalf and passes the browser's IP in
-// X-Forwarded-For. Only trusted proxies (loopback by default) are believed; add your
-// reverse proxy / Next.js host in production via KnownProxies / KnownNetworks.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
 
 var app = builder.Build();
 
-// ---------------------------------------------------------------------------
-// 2. HTTP pipeline (middleware). ORDER MATTERS: each request flows top to bottom.
-// ---------------------------------------------------------------------------
-
-app.UseForwardedHeaders();     // first: fixes RemoteIpAddress before anything logs it
-app.UseExceptionHandler();     // outermost: catches exceptions from everything below
-app.UseStatusCodePages();      // empty 401/403/404/405 responses get a ProblemDetails body
+app.UseForwardedHeaders();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
@@ -157,14 +136,12 @@ else
 }
 
 app.UseCors(FrontendCorsPolicy);
-app.UseAuthentication();       // who are you? (reads the JWT, builds HttpContext.User)
-app.UseAuthorization();        // are you allowed? (checks [Authorize] / fallback policy)
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapControllers();
 app.MapGet("/health", () => Results.Ok(new { status = "Healthy" })).AllowAnonymous();
 
 app.Run();
 
-// Makes the auto-generated Program class public so the xUnit project (Phase 7) can use
-// WebApplicationFactory<Program> for integration tests.
 public partial class Program;

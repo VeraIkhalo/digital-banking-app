@@ -27,7 +27,7 @@ public class AdminService(AppDbContext db, IAuditService audit) : IAdminService
             .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
             .Select(u => new AdminUserDto(
                 u.Id, u.FullName, u.Email, u.Role.ToString(),
-                db.Accounts.Count(a => a.UserId == u.Id),   // becomes a correlated sub-query in SQL
+                db.Accounts.Count(a => a.UserId == u.Id),
                 u.CreatedAt))
             .ToListAsync(ct);
         return new PagedResult<AdminUserDto>(items, query.Page, query.PageSize, total);
@@ -77,8 +77,6 @@ public class AdminService(AppDbContext db, IAuditService audit) : IAdminService
             nameof(Account), account.Id.ToString(),
             new { account.AccountNumber, From = previous.ToString(), To = request.Status.ToString(), Reason = request.Reason.Trim() });
 
-        // Status change and audit entry are saved together. If a transfer touched this account
-        // in the meantime, RowVersion raises DbUpdateConcurrencyException -> 409, admin retries.
         await db.SaveChangesAsync(ct);
 
         return await db.Accounts.AsNoTracking().Where(a => a.Id == accountId).Select(ToAdminDto).SingleAsync(ct);
@@ -109,8 +107,6 @@ public class AdminService(AppDbContext db, IAuditService audit) : IAdminService
 
         var total = await logs.CountAsync(ct);
 
-        // Left join to Users for a readable email (AuditLog has no navigation property on purpose:
-        // the audit trail must survive even if the user row changes).
         var items = await logs
             .OrderByDescending(l => l.CreatedAt)
             .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)

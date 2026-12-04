@@ -7,11 +7,6 @@ namespace DigitalBanking.Api.Controllers;
 [Route("api/transfers")]
 public class TransfersController(ILedgerService ledger) : ApiControllerBase
 {
-    /// <summary>
-    /// Transfer money from one of your accounts to any active account by account number.
-    /// Requires an Idempotency-Key header (e.g. a UUID generated once per transfer attempt by the client).
-    /// Re-sending the same key returns the original result without moving money again.
-    /// </summary>
     [HttpPost]
     [ProducesResponseType<TransactionReceiptDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]

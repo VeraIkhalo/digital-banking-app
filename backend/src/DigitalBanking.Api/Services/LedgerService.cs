@@ -21,13 +21,6 @@ public interface ILedgerService
     Task<MoneyMovementResult> TransferAsync(Caller caller, TransferRequest request, string idempotencyKey, CancellationToken ct);
 }
 
-/// <summary>
-/// The ONLY place where balances change. Every money movement:
-///  1. is idempotent (optional key for deposit/withdraw, mandatory for transfers),
-///  2. runs in ONE database transaction (balances + transaction record + 2 ledger entries + audit log),
-///  3. is protected by optimistic concurrency (Account.RowVersion = xmin), retried once on conflict,
-///  4. writes a Debit and a Credit of the same amount (double entry: they sum to zero).
-/// </summary>
 public class LedgerService(
     AppDbContext db,
     IAuditService audit,
@@ -35,12 +28,9 @@ public class LedgerService(
     IOptions<BankingOptions> options,
     ILogger<LedgerService> logger) : ILedgerService
 {
-    /// <summary>First try + one retry, as required by business rule 4.</summary>
     private const int MaxAttempts = 2;
 
     private readonly BankingOptions _options = options.Value;
-
-    // ===================================================================== public API
 
     public Task<MoneyMovementResult> DepositAsync(Caller caller, Guid accountId, AmountRequest request, string? idempotencyKey, CancellationToken ct)
     {
@@ -54,7 +44,6 @@ public class LedgerService(
             var account = await LoadOwnedAccountAsync(caller, accountId, ct);
             EnsureActive(account, "Account");
 
-            // Double entry: the bank's cash account is debited, the customer is credited.
             var cashBalanceAfter = await AdjustCashBalanceAsync(-amount, ct);
             account.Balance += amount;
 
@@ -78,7 +67,6 @@ public class LedgerService(
             EnsureActive(account, "Account");
             EnsureSufficientFunds(account, amount);
 
-            // Double entry: the customer is debited, the bank's cash account is credited.
             account.Balance -= amount;
             var cashBalanceAfter = await AdjustCashBalanceAsync(amount, ct);
 
@@ -131,20 +119,11 @@ public class LedgerService(
         }, ct);
     }
 
-    // ===================================================================== the engine
-
-    /// <summary>
-    /// Shared skeleton for every money movement: idempotency lookup, DB transaction, save,
-    /// commit, and the retry-once policy for concurrency conflicts.
-    /// <paramref name="work"/> loads accounts, validates, mutates balances and stages entities.
-    /// It must not call SaveChanges itself.
-    /// </summary>
     private async Task<MoneyMovementResult> ExecuteAsync(
         Caller caller, string? idempotencyKey, string requestHash, Func<Task<Transaction>> work, CancellationToken ct)
     {
         idempotencyKey = string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey.Trim();
 
-        // Fast path: we've seen this key before -> return the original result, move no money.
         if (idempotencyKey is not null &&
             await TryReplayAsync(caller, idempotencyKey, requestHash, ct) is { } replay)
             return replay;
@@ -155,14 +134,14 @@ public class LedgerService(
             try
             {
                 var transaction = await work();
-                await db.SaveChangesAsync(ct);         // UPDATE ... WHERE "Id" = @id AND xmin = @originalXmin
-                await dbTransaction.CommitAsync(ct);   // all-or-nothing (business rule 1)
+                await db.SaveChangesAsync(ct);
+                await dbTransaction.CommitAsync(ct);
                 return new MoneyMovementResult(await BuildReceiptAsync(transaction.Id, ct), IsReplay: false);
             }
             catch (Exception ex) when (IsConcurrencyConflict(ex))
             {
                 await dbTransaction.RollbackAsync(CancellationToken.None);
-                db.ChangeTracker.Clear();              // forget stale balances; next attempt re-reads them
+                db.ChangeTracker.Clear();
 
                 if (attempt >= MaxAttempts)
                 {
@@ -173,8 +152,6 @@ public class LedgerService(
             }
             catch (DbUpdateException ex) when (idempotencyKey is not null && IsIdempotencyKeyViolation(ex))
             {
-                // Two identical requests raced past the fast-path check. The unique index let
-                // exactly one of them commit; this one rolls back and returns the winner's result.
                 await dbTransaction.RollbackAsync(CancellationToken.None);
                 db.ChangeTracker.Clear();
                 return await TryReplayAsync(caller, idempotencyKey, requestHash, ct)
@@ -182,15 +159,12 @@ public class LedgerService(
             }
             catch
             {
-                // Business rule failed (insufficient funds, frozen, ...) or a real error.
-                // Disposing the DB transaction without Commit rolls everything back.
                 db.ChangeTracker.Clear();
                 throw;
             }
         }
     }
 
-    /// <summary>Stage the Transaction, its two ledger entries and the audit entry (saved by ExecuteAsync).</summary>
     private Transaction Record(
         Caller caller, TransactionType type, decimal amount, string? narration,
         string? idempotencyKey, string requestHash,
@@ -216,7 +190,6 @@ public class LedgerService(
             CreatedAt = now
         };
 
-        // Double entry: one Debit and one Credit for the same amount -> signed sum is zero.
         transaction.LedgerEntries.Add(new LedgerEntry
         {
             Id = Guid.CreateVersion7(), AccountId = fromAccountId, EntryType = LedgerEntryType.Debit,
@@ -242,23 +215,16 @@ public class LedgerService(
         return transaction;
     }
 
-    // ===================================================================== rules
-
     private static void GuardAmount(decimal amount)
     {
-        // The validator already checks this; the service checks again because it must be
-        // safe no matter who calls it (another service, a background job, a test).
         if (amount <= 0) throw new BusinessRuleException("Amount must be greater than zero.");
         if (decimal.Round(amount, 2) != amount) throw new BusinessRuleException("Amount cannot have more than 2 decimal places.");
     }
 
     private async Task<Account> LoadOwnedAccountAsync(Caller caller, Guid accountId, CancellationToken ct)
     {
-        // Tracked (no AsNoTracking): EF remembers the original xmin for the concurrency check.
         var account = await db.Accounts.SingleOrDefaultAsync(a => a.Id == accountId, ct);
 
-        // Money can only be moved from/into your OWN account, admins included.
-        // 404 rather than 403: don't reveal that someone else's account exists.
         if (account is null || account.IsSystemAccount || account.UserId != caller.UserId)
             throw new NotFoundException("Account not found.");
         return account;
@@ -287,9 +253,6 @@ public class LedgerService(
                         && t.CreatedAt >= dayStartUtc && t.CreatedAt < dayEndUtc)
             .SumAsync(t => (decimal?)t.Amount, ct) ?? 0m;
 
-        // Race safety: two concurrent transfers from the same account both update that
-        // account's row, so one hits a RowVersion conflict, retries, and re-runs this sum
-        // (now including the other transfer).
         if (sentToday + amount > _options.DailyTransferLimit)
         {
             var remaining = Math.Max(0, _options.DailyTransferLimit - sentToday);
@@ -298,7 +261,6 @@ public class LedgerService(
         }
     }
 
-    /// <summary>"Today" in the bank's time zone (Africa/Lagos), expressed as a UTC range for the query.</summary>
     private (DateTime StartUtc, DateTime EndUtc) CurrentLimitDayUtc()
     {
         var tz = TimeZoneInfo.FindSystemTimeZoneById(_options.LimitTimeZone);
@@ -308,14 +270,6 @@ public class LedgerService(
         return (startUtc, startUtc.AddDays(1));
     }
 
-    // ===================================================================== helpers
-
-    /// <summary>
-    /// The cash account is touched by EVERY deposit and withdrawal, so optimistic locking on it
-    /// would make unrelated customers conflict with each other. Instead we use an atomic
-    /// in-database increment: PostgreSQL row-locks it until our transaction commits, which
-    /// serializes the updates without conflicts. RETURNING gives us the new balance for the ledger.
-    /// </summary>
     private async Task<decimal> AdjustCashBalanceAsync(decimal delta, CancellationToken ct)
     {
         var balances = await db.Database
@@ -340,8 +294,6 @@ public class LedgerService(
 
         if (existing is null) return null;
 
-        // Same key but a different user or different body = client bug. Refuse rather than
-        // returning someone else's result or silently ignoring the new request.
         if (existing.InitiatedByUserId != caller.UserId || existing.RequestHash != requestHash)
             throw new BusinessRuleException("This Idempotency-Key has already been used for a different request.");
 
@@ -349,7 +301,6 @@ public class LedgerService(
         return new MoneyMovementResult(await BuildReceiptAsync(existing.Id, ct), IsReplay: true);
     }
 
-    /// <summary>Rebuilt from the database (not from memory) so originals and replays are identical.</summary>
     private async Task<TransactionReceiptDto> BuildReceiptAsync(Guid transactionId, CancellationToken ct)
     {
         var dto = await db.Transactions.AsNoTracking()
@@ -362,7 +313,6 @@ public class LedgerService(
             .Select(t => new { t.Type, t.FromAccountId, t.ToAccountId })
             .SingleAsync(ct);
 
-        // The "customer side" of the movement: deposits credit the To account, the rest debit From.
         var accountId = raw.Type == TransactionType.Deposit ? raw.ToAccountId : raw.FromAccountId;
 
         var balanceAfter = await db.LedgerEntries.AsNoTracking()
@@ -376,7 +326,6 @@ public class LedgerService(
     private static bool IsConcurrencyConflict(Exception ex) => ex switch
     {
         DbUpdateConcurrencyException => true,
-        // 40001 serialization_failure, 40P01 deadlock_detected: both safe to retry.
         PostgresException { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected } => true,
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected } } => true,
         _ => false
@@ -395,7 +344,7 @@ public class LedgerService(
 
     private static string GenerateReference(DateTime nowUtc)
     {
-        const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I confusion
+        const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
         return $"TXN{nowUtc:yyyyMMdd}{RandomNumberGenerator.GetString(alphabet, 10)}";
     }
 

@@ -24,8 +24,6 @@ public class AuthService(
     TimeProvider timeProvider,
     ILogger<AuthService> logger) : IAuthService
 {
-    // One message for "no such user" and "wrong password" so attackers can't
-    // discover which emails are registered (user enumeration).
     private const string InvalidCredentialsMessage = "Invalid email or password.";
 
     public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct)
@@ -37,11 +35,11 @@ public class AuthService(
 
         var user = new User
         {
-            Id = Guid.CreateVersion7(),            // time-ordered GUID: friendlier to B-tree indexes
+            Id = Guid.CreateVersion7(),
             FullName = request.FullName.Trim(),
             Email = email,
-            PasswordHash = string.Empty,           // set below (the hasher takes the user as input)
-            Role = UserRole.Customer,              // public sign-up can NEVER create an Admin
+            PasswordHash = string.Empty,
+            Role = UserRole.Customer,
             CreatedAt = timeProvider.GetUtcNow().UtcDateTime
         };
         user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
@@ -54,8 +52,6 @@ public class AuthService(
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            // Two simultaneous registrations with the same email both passed the AnyAsync
-            // check above; the unique index is the real guarantee.
             throw new ConflictException("An account with this email already exists.");
         }
 
@@ -70,8 +66,6 @@ public class AuthService(
 
         if (user is null)
         {
-            // Still run a hash verification so the response time for an unknown email
-            // matches a known one (prevents timing-based user enumeration).
             passwordHasher.VerifyHashedPassword(DummyUser, DummyHash.Value, request.Password);
             logger.LogWarning("Failed login for unknown email");
             await audit.LogAsync(null, AuditActions.LoginFailed, nameof(User), null,
@@ -90,11 +84,9 @@ public class AuthService(
 
         if (result == PasswordVerificationResult.SuccessRehashNeeded)
         {
-            // Hash was made with older/weaker settings: upgrade it transparently.
             user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
         }
 
-        // Saves the audit entry (and the upgraded hash, if any) in one SaveChanges.
         await audit.LogAsync(user.Id, AuditActions.Login, nameof(User), user.Id.ToString(), null, ct);
 
         logger.LogInformation("User {UserId} logged in", user.Id);

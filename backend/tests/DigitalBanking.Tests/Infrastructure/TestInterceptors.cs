@@ -4,7 +4,6 @@ using Npgsql;
 
 namespace DigitalBanking.Tests.Infrastructure;
 
-/// <summary>Simulates a crash at the last moment, right before EF writes to the database.</summary>
 public sealed class FailOnSaveInterceptor : SaveChangesInterceptor
 {
     public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
@@ -12,11 +11,6 @@ public sealed class FailOnSaveInterceptor : SaveChangesInterceptor
         => throw new InvalidOperationException("Simulated failure during save");
 }
 
-/// <summary>
-/// Simulates another request updating the same account between our read and our write.
-/// Before each of the first <paramref name="times"/> saves, it bumps the account row on a separate
-/// connection (a no-op UPDATE still creates a new row version, so xmin changes).
-/// </summary>
 public sealed class ConcurrentWriterInterceptor(string connectionString, Guid accountId, int times) : SaveChangesInterceptor
 {
     public int Interferences { get; private set; }

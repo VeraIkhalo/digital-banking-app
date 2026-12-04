@@ -1,11 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-/**
- * Runs before protected pages render. UX only: sends signed-out visitors to /login and
- * non-admins away from /admin. Real security is the API, which checks the JWT, the role
- * and account ownership on every request.
- */
 export function proxy(request: NextRequest) {
   const token = request.cookies.get("db_token")?.value;
   if (!token) {

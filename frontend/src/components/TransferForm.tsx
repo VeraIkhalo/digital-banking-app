@@ -14,10 +14,6 @@ export function TransferForm({ accounts }: { accounts: Account[] }) {
   const [receipt, setReceipt] = useState<{ data: Receipt; replayed: boolean } | null>(null);
   const [pending, setPending] = useState(false);
 
-  // The Idempotency-Key identifies ONE intended transfer. If the network drops and the user
-  // clicks again, the same key is re-sent and the API returns the original result instead of
-  // sending the money twice. Changing any field means a new intended transfer -> new key.
-  // Created lazily on first submit (not during render, which must stay pure).
   const idempotencyKey = useRef<string | null>(null);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -41,7 +37,6 @@ export function TransferForm({ accounts }: { accounts: Account[] }) {
       idempotencyKey.current = null;
       router.refresh();
     } catch (err) {
-      // Keep the same key: retrying this exact transfer is safe.
       setError(err instanceof ApiError ? err.message : "Network error. It's safe to try again.");
     } finally {
       setPending(false);

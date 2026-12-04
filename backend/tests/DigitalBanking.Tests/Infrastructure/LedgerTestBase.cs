@@ -12,12 +12,10 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace DigitalBanking.Tests.Infrastructure;
 
-/// <summary>Helpers shared by the ledger/transfer tests: build services, create users and funded accounts.</summary>
 public abstract class LedgerTestBase(PostgresFixture fixture)
 {
     protected PostgresFixture Fixture { get; } = fixture;
 
-    /// <summary>Controllable clock: 2026-12-04 10:00 UTC (11:00 in Lagos) unless a test moves it.</summary>
     protected FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero));
 
     protected BankingOptions Options { get; set; } = new();
@@ -48,7 +46,6 @@ public abstract class LedgerTestBase(PostgresFixture fixture)
         return new Caller(user.Id, IsAdmin: false);
     }
 
-    /// <summary>Opens an account and funds it through a real deposit (so the ledger stays consistent).</summary>
     protected async Task<Account> CreateAccountAsync(Caller owner, decimal openingBalance = 0m,
         AccountStatus status = AccountStatus.Active)
     {

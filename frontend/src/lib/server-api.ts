@@ -3,17 +3,13 @@ import { notFound, redirect } from "next/navigation";
 import { API_URL, getToken } from "./session";
 import type { ProblemDetails } from "./types";
 
-/**
- * GET from the .NET API inside a Server Component, using the token from the httpOnly cookie.
- * 401 -> login page, 404 -> Next's not-found page, anything else non-2xx -> error boundary.
- */
 export async function serverApi<T>(path: string): Promise<T> {
   const token = await getToken();
   if (!token) redirect("/login");
 
   const res = await fetch(`${API_URL}${path}`, {
     headers: { Authorization: `Bearer ${token}` },
-    cache: "no-store", // balances must always be fresh
+    cache: "no-store",
   });
 
   if (res.status === 401) redirect("/login?expired=1");

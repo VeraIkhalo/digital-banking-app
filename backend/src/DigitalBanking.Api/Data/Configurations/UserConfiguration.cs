@@ -17,8 +17,6 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.Property(u => u.PasswordHash).HasMaxLength(512).IsRequired();
 
-        // Store the enum as text ("Customer"/"Admin") so the database is readable and
-        // reordering the enum can never silently change anyone's role.
         builder.Property(u => u.Role).HasConversion<string>().HasMaxLength(20).IsRequired();
 
         builder.Property(u => u.CreatedAt).IsRequired();

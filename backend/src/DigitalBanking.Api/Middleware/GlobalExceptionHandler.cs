@@ -5,13 +5,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DigitalBanking.Api.Middleware;
 
-/// <summary>
-/// Plugged into ASP.NET Core's exception-handling middleware (app.UseExceptionHandler()).
-/// Any exception thrown anywhere in the pipeline ends up here and is converted into an
-/// RFC 7807 ProblemDetails JSON response.
-///  - AppException (expected business failure) -> its own status code and message.
-///  - Anything else (a bug) -> 500 with a generic message. Internal details are logged, never returned.
-/// </summary>
 public class GlobalExceptionHandler(
     IProblemDetailsService problemDetailsService,
     ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
@@ -32,7 +25,6 @@ public class GlobalExceptionHandler(
         }
         else if (exception is DbUpdateConcurrencyException)
         {
-            // Someone else changed the same row between our read and our write (RowVersion mismatch).
             logger.LogInformation("Concurrency conflict: {Message}", exception.Message);
             problem = new ProblemDetails
             {
